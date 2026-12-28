@@ -1,5 +1,18 @@
 import { describe, it, expect } from "vitest";
-import { checksSummary, isMergeReady, CheckRun, PrView } from "./gh.js"; // Or just './gh' since it's vitest/ts
+import { checksSummary, isMergeReady, isValidRepo, CheckRun, PrView } from "./gh.js"; // Or just './gh' since it's vitest/ts
+
+describe("isValidRepo", () => {
+  it.each(["owner/name", "Owner_1/repo.name-2"])("accepts %j", (repo) => {
+    expect(isValidRepo(repo)).toBe(true);
+  });
+
+  it.each(["", "../foo", "owner/..", "./foo", "owner/.", "owner", "owner/", "/name", "owner/name/extra", "owner/name\n"])(
+    "rejects %j",
+    (repo) => {
+      expect(isValidRepo(repo)).toBe(false);
+    },
+  );
+});
 
 describe("checksSummary", () => {
   it("all checks pass means green=true and failing empty", () => {
@@ -90,6 +103,24 @@ describe("isMergeReady", () => {
       { name: "test1", state: "SUCCESS", bucket: "pass" },
     ];
     expect(isMergeReady(pr, checks)).toBe(false);
+  });
+
+  it.each(["BLOCKED", "BEHIND", "DIRTY"])("merge state %s means false with green checks", (mergeStateStatus) => {
+    const pr: PrView = { ...basePr, mergeStateStatus };
+    const checks: CheckRun[] = [{ name: "test1", state: "SUCCESS", bucket: "pass" }];
+    expect(isMergeReady(pr, checks)).toBe(false);
+  });
+
+  it("changes requested means false with green checks", () => {
+    const pr: PrView = { ...basePr, mergeStateStatus: "CLEAN", reviewDecision: "CHANGES_REQUESTED" };
+    const checks: CheckRun[] = [{ name: "test1", state: "SUCCESS", bucket: "pass" }];
+    expect(isMergeReady(pr, checks)).toBe(false);
+  });
+
+  it("clean and approved with green checks means true", () => {
+    const pr: PrView = { ...basePr, mergeStateStatus: "CLEAN", reviewDecision: "APPROVED" };
+    const checks: CheckRun[] = [{ name: "test1", state: "SUCCESS", bucket: "pass" }];
+    expect(isMergeReady(pr, checks)).toBe(true);
   });
 
   it("MERGEABLE but checks failing means false", () => {

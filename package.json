@@ -2,16 +2,18 @@
   "name": "agent-loop-runner",
   "version": "1.0.0",
   "description": "Loop a Cursor agent on open PRs until CI and review are clean.",
-  "main": "index.js",
+  "main": "./dist/babysit-pr.js",
   "type": "module",
+  "files": ["dist"],
   "scripts": {
     "babysit-pr": "tsx src/babysit-pr.ts",
     "build": "tsc",
+    "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --dir src"
   },
   "bin": {
-    "babysit-pr": "./src/babysit-pr.ts"
+    "babysit-pr": "./dist/babysit-pr.js"
   },
   "keywords": [
     "cursor",
@@ -35,12 +37,15 @@
     "node": ">=22.13.0"
   },
   "dependencies": {
-    "@cursor/sdk": "^1.0.23"
+    "@cursor/sdk": "~1.0.38"
   },
   "devDependencies": {
     "@types/node": "^22.20.1",
     "tsx": "^4.23.1",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "vite": "~8.1.7"
   }
 }
