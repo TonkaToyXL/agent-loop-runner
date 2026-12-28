@@ -9,6 +9,8 @@ export type PrView = {
   headRefName: string;
   baseRefName: string;
   isDraft: boolean;
+  mergeStateStatus?: string;
+  reviewDecision?: string;
 };
 
 export type CheckRun = {
@@ -17,6 +19,11 @@ export type CheckRun = {
   bucket: string;
   link?: string;
 };
+
+export function isValidRepo(repo: string): boolean {
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) &&
+    repo.split("/").every((segment) => segment !== "." && segment !== "..");
+}
 
 function ghJson<T>(args: string[]): T {
   const out = execFileSync("gh", args, { encoding: "utf8" });
@@ -31,7 +38,7 @@ export function viewPr(repo: string, prNumber: number): PrView {
     "--repo",
     repo,
     "--json",
-    "number,title,url,mergeable,state,headRefName,baseRefName,isDraft",
+    "number,title,url,mergeable,state,headRefName,baseRefName,isDraft,mergeStateStatus,reviewDecision",
   ]);
 }
 
@@ -79,6 +86,8 @@ export function checksSummary(checks: CheckRun[]): { green: boolean; failing: st
 export function isMergeReady(pr: PrView, checks: CheckRun[]): boolean {
   if (pr.isDraft || pr.state !== "OPEN") return false;
   if (pr.mergeable === "CONFLICTING") return false;
+  if (pr.mergeStateStatus === "BLOCKED" || pr.mergeStateStatus === "BEHIND" || pr.mergeStateStatus === "DIRTY") return false;
+  if (pr.reviewDecision === "CHANGES_REQUESTED") return false;
   const summary = checksSummary(checks);
   return pr.mergeable === "MERGEABLE" && summary.green;
 }

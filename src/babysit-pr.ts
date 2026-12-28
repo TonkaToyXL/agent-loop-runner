@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-import { appendFile, mkdir } from "node:fs/promises";
+import { constants } from "node:fs";
+import { appendFile, mkdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Agent, CursorAgentError } from "@cursor/sdk";
 import {
   checksSummary,
   isMergeReady,
+  isValidRepo,
   listChecks,
   unresolvedReviewThreads,
   viewPr,
@@ -37,18 +39,32 @@ function parseArgs(argv: string[]): Args {
     }
   }
 
-  if (!repo || !Number.isFinite(prNumber) || prNumber <= 0) {
+  if (!isValidRepo(repo) || !Number.isInteger(prNumber) || prNumber <= 0) {
     console.error("Usage: babysit-pr --repo owner/repo --pr-number <n> [--cwd /path/to/repo]");
     process.exit(1);
   }
   return { repo, prNumber, cwd };
 }
 
+function assertLogSubdirectory(root: string, dir: string): void {
+  const subpath = relative(root, dir);
+  if (!subpath || subpath === ".." || subpath.startsWith(`..${sep}`) || isAbsolute(subpath)) {
+    throw new Error("Log directory must be within the log root");
+  }
+}
+
 async function logIteration(repo: string, prNumber: number, payload: Record<string, unknown>) {
-  const dir = join(LOG_ROOT, repo.replace("/", "__"));
-  await mkdir(dir, { recursive: true });
+  const dir = resolve(LOG_ROOT, repo.replace("/", "__"));
+  assertLogSubdirectory(LOG_ROOT, dir);
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const realDir = await realpath(dir);
+  assertLogSubdirectory(await realpath(LOG_ROOT), realDir);
   const line = JSON.stringify({ at: new Date().toISOString(), ...payload });
-  await appendFile(join(dir, `pr-${prNumber}.jsonl`), `${line}\n`, "utf8");
+  await appendFile(join(realDir, `pr-${prNumber}.jsonl`), `${line}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+    flag: constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW,
+  });
 }
 
 function buildPrompt(repo: string, prNumber: number, iteration: number): string {
